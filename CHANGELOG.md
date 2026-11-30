@@ -2,6 +2,12 @@
 
 Notable changes to the Cincinnati City Council transparency site, most recent first. Each entry names the files touched and the live GitHub commit.
 
+## 2026-11-29 — Item lists from a link
+
+The main list (`index.html`, [739b019](https://github.com/BenKelly97/council/commit/739b0192d6f2140776f6862a1f2006fda032185b)) accepts a list of file numbers in its address: `?items=202301234,202305678&label=Some%20label` shows only those records, with a banner giving the label, how many file numbers the link holds and how many of them are not on the site. Search and the other filters still apply within the list. "Show all items" in the banner and "Clear filters" drop the list and return to the full record. File numbers are read as letters, digits and hyphens only; the label is shown as plain text, at most 160 characters. Used by the member Wrapped canvases, whose figures link to the items behind them. Tested in a browser against the live data (16-, 66-, 69- and 139-item links; clearing; search within a list).
+
+Files: `index.html`.
+
 ## 2026-11-23 — Vote chart: filter to current members
 
 The Vote Alignment page (`votechart/index.html`, [7a6798d](https://github.com/BenKelly97/council/commit/7a6798d101718751bc6999f86a01abb20a7deca3)) has a "Show: All members / Current members" switch above the heatmap. Current members shows the nine members now on Council (the same list as `index.html` and `alternative.html`: Albi, Cramerding, James, Jeffreys, Johnson, Kearney, Nolan, Owens, Walsh); All members also shows Harris, Keating, Landsman and Parks. The heatmap, the table view (36 pairs instead of 68) and the color scale are redrawn for the members shown; each pair's agreement figure is unchanged. A selected pair stays open when both members remain shown and closes otherwise. The address `votechart/?members=current` opens the filtered view. Tested in a browser at desktop and phone width. When Council membership changes, update the list in this page with the other two.
