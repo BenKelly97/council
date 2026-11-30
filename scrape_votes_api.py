@@ -1,27 +1,54 @@
 """
 Cincinnati City Council — Vote Scraper (API-based)
 ====================================================
-Pulls accurate vote data directly from the Legistar API.
-Tracks Yes, No, Abstain, and Absent separately.
-Only captures the PRIMARY passage vote per item, ignoring
-procedural votes (referrals, emergency clauses, suspensions).
-No AI, no PDFs, no cost.
+Pulls roll-call votes from the public Legistar API (no AI, no PDFs, no cost)
+and keeps ONE vote record per file number in votes_api.json.
+
+Which vote is kept for an item
+------------------------------
+1. The latest non-procedural roll call at a full Council meeting
+   (body "Cincinnati City Council").
+2. If the item never had a Council roll call, the latest non-procedural roll
+   call in a committee (an item that failed, was held or was filed in
+   committee, or was recommended and never voted on by Council).
+
+A Council vote always outranks a committee vote, whatever the dates. Among
+votes of the same level the later meeting wins.
+
+Procedural roll calls are never kept: referrals, emergency clauses,
+suspensions of the three readings, reconsideration and tabling. Committee
+recommendations ("Recommend Passage") and adoptions as amended are not
+procedural.
+
+Each record carries "level" ("council" or "committee") and "body" (the
+Legistar body name) so pages can tell the two apart.
+
+History: 2026-09-21 the scraper was changed to read committee meetings; it then
+replaced Council votes with committee votes for items whose Council meeting had
+already been read. 2026-10-08 it went back to Council meetings only, which left
+those records in place and stopped picking up items voted only in committee.
+This version (2026-11-29) reads both and applies the rule above.
 
 REQUIREMENTS: pip install requests
 OUTPUT: votes_api.json
 
 USAGE:
-    python3 scrape_votes_api.py
+    python3 scrape_votes_api.py            # incremental (daily workflow)
+    python3 scrape_votes_api.py --rebuild  # ignore the existing file, read every meeting from 2020
 """
 
+import datetime
 import json
 import os
+import sys
 import time
-import datetime
+
 import requests
 
 OUTPUT_FILE = "votes_api.json"
 API_BASE = os.environ.get("LEGISTAR_API_BASE", "https://webapi.legistar.com/v1/cincinnatioh").rstrip("/")
+START_DATE = "2020-01-01"
+COUNCIL_BODY = "Cincinnati City Council"
 
 # Meetings newer than this many days are re-read on every run, even if they
 # were processed before. Votes and minutes are often posted days after the
@@ -29,29 +56,30 @@ API_BASE = os.environ.get("LEGISTAR_API_BASE", "https://webapi.legistar.com/v1/c
 # empty permanently.
 RECHECK_DAYS = 45
 
-# Action names that represent the primary passage vote
-PRIMARY_ACTIONS = {
-    'passed', 'passed emergency', 'failed', 'adopted', 'confirmed',
-    'approved', 'denied', 'tabled', 'indefinitely postponed',
-    'pass', 'fail', 'pass emergency', 'adopted emergency'
-}
+# Substrings (lower case) of action names that mark a procedural roll call.
+PROCEDURAL = (
+    "refer", "emergency clause", "suspension", "reconsider",
+    "lay on the table", "motion to table", "first reading", "second reading", "third reading",
+)
 
-# Action names to skip — procedural votes
-SKIP_ACTIONS = {
-    'motion to refer', 'refer', 'referral', 'emergency clause',
-    'suspension of the three readings', 'suspension of readings',
-    'motion to reconsider', 'reconsider', 'lay on the table',
-    'motion to table', 'second reading', 'first reading', 'third reading',
-    'recommend passage', 'recommend', 'amended', 'amendment'
-}
+# Substrings of action names that dispose of an item. Within one meeting, a roll
+# call with one of these is preferred over another non-procedural roll call on
+# the same item (for example "Passed" over "Immediate Consideration").
+DISPOSITIVE = (
+    "pass", "adopt", "confirm", "fail", "postpone", "recommend", "held", "hold",
+    "file", "approve", "denied", "tabled",
+)
 
 # The Mayor is not a member of Council. Legistar lists Mayor John Cranley in some
 # 2020-2021 roll calls; mayors are left out of every vote list on the site.
 MAYOR_SURNAMES = {"Cranley", "Pureval"}
 VOTE_LIST_KEYS = ("yes", "no", "abstain", "absent", "excused")
+LEVEL_RANK = {"committee": 1, "council": 2}
+
 
 def is_mayor(name):
     return bool(name) and name.split()[-1] in MAYOR_SURNAMES
+
 
 def drop_mayors(rec):
     """Remove mayors from a vote record in place. Returns the number removed."""
@@ -69,38 +97,58 @@ def drop_mayors(rec):
                                      if rec.get(f"{k}_full")})
     return removed
 
-def is_primary_action(action_name):
-    """Return True if this action represents the main passage vote."""
-    if not action_name:
-        return False
-    a = action_name.lower().strip()
-    # If it matches a skip pattern, definitely skip
-    for skip in SKIP_ACTIONS:
-        if skip in a:
-            return False
-    # If it matches a primary pattern, include it
-    for primary in PRIMARY_ACTIONS:
-        if primary in a:
-            return True
-    # Default: include if it has votes (better to include than miss)
-    return True
 
-def fetch_all_council_events(start_date="2020-01-01"):
-    events = []
-    skip = 0
+def is_procedural(action_name):
+    a = (action_name or "").lower()
+    return any(p in a for p in PROCEDURAL)
+
+
+def is_dispositive(action_name):
+    a = (action_name or "").lower()
+    return any(p in a for p in DISPOSITIVE)
+
+
+def level_of(body_name):
+    return "council" if (body_name or "").strip() == COUNCIL_BODY else "committee"
+
+
+def outranks(new, old):
+    """True when record "new" should replace record "old" for the same file."""
+    if old is None:
+        return True
+    rn = LEVEL_RANK.get(new.get("level"), 0)
+    ro = LEVEL_RANK.get(old.get("level") or "council", 0)
+    if rn != ro:
+        return rn > ro
+    return (new.get("meeting_date") or "") >= (old.get("meeting_date") or "")
+
+
+# ─── Legistar API ─────────────────────────────────────────────────────────────
+
+def api_get(url, tries=3):
+    for attempt in range(tries):
+        try:
+            resp = requests.get(url, timeout=30)
+            if resp.status_code == 200:
+                return resp.json()
+            if resp.status_code == 404:
+                return []
+        except Exception:
+            pass
+        if attempt < tries - 1:
+            time.sleep(5)
+    return None
+
+
+def fetch_events(start_date):
+    """Every Council and committee meeting from start_date, oldest first."""
+    events, skip = [], 0
     while True:
-        url = (
-            f"{API_BASE}/events"
-            f"?$top=1000&$skip={skip}"
-            "&$filter=EventBodyName+eq+'Cincinnati City Council'"
-            f"+and+EventDate+ge+datetime'{start_date}T00:00:00'"
-            "&$orderby=EventDate+asc"
-        )
+        url = (f"{API_BASE}/events?$top=1000&$skip={skip}"
+               f"&$filter=EventDate+ge+datetime'{start_date}T00:00:00'&$orderby=EventDate+asc")
         resp = requests.get(url, timeout=30)
         resp.raise_for_status()
         data = resp.json()
-        if not data:
-            break
         events.extend(data)
         print(f"  Fetched {len(events)} events...")
         if len(data) < 1000:
@@ -109,192 +157,141 @@ def fetch_all_council_events(start_date="2020-01-01"):
         time.sleep(0.5)
     return events
 
-def fetch_event_items(event_id):
-    url = f"{API_BASE}/events/{event_id}/eventitems"
-    for attempt in range(3):
-        try:
-            resp = requests.get(url, timeout=30)
-            if resp.status_code != 200:
-                return []
-            return resp.json()
-        except Exception:
-            if attempt < 2:
-                time.sleep(5)
-            else:
-                return []
-    return []
 
-def fetch_votes(event_item_id):
-    url = f"{API_BASE}/eventitems/{event_item_id}/votes"
-    for attempt in range(3):
-        try:
-            resp = requests.get(url, timeout=30)
-            if resp.status_code != 200:
-                return []
-            return resp.json()
-        except Exception:
-            if attempt < 2:
-                time.sleep(5)
-            else:
-                return []
-    return []
+def build_record(fn, item, votes, date, body):
+    def names(*values):
+        return [v["VotePersonName"] for v in votes if v.get("VoteValueName") in values]
+    full = {
+        "yes": names("Yes"),
+        "no": names("No"),
+        "abstain": names("Abstain"),
+        "absent": names("Absent", "Remote"),
+        "excused": names("Excused", "Recused"),
+    }
+    rec = {
+        "file_number": fn,
+        # Legistar matter id of the voted item. Used to attach the vote to the
+        # right record when two records share a file number.
+        "matter_id": str(item.get("EventItemMatterId") or ""),
+        "meeting_date": date,
+        "level": level_of(body),
+        "body": (body or "").strip(),
+        "action_used": item.get("EventItemActionName") or "",
+    }
+    for k in VOTE_LIST_KEYS:
+        rec[f"{k}_votes"] = [n.split()[-1] for n in full[k]]
+    for k in VOTE_LIST_KEYS:
+        rec[f"{k}_full"] = full[k]
+    rec["vote_values"] = sorted({v.get("VoteValueName") or "" for v in votes})
+    rec["total_votes"] = len(votes)
+    drop_mayors(rec)
+    return rec
+
+
+def event_records(event, fetch_items=None, fetch_votes=None):
+    """Vote records from one meeting: {file_number: record}. Returns None when the
+    meeting's items could not be read (so the meeting is retried next run)."""
+    fetch_items = fetch_items or (lambda eid: api_get(f"{API_BASE}/events/{eid}/eventitems"))
+    fetch_votes = fetch_votes or (lambda iid: api_get(f"{API_BASE}/eventitems/{iid}/votes"))
+    eid = event.get("EventId")
+    date = (event.get("EventDate") or "")[:10]
+    body = event.get("EventBodyName") or ""
+    items = fetch_items(eid)
+    if items is None:
+        return None
+    by_file = {}
+    for item in items:
+        fn = item.get("EventItemMatterFile")
+        action = item.get("EventItemActionName") or ""
+        if not fn or not action.strip() or is_procedural(action):
+            continue
+        by_file.setdefault(fn, []).append(item)
+
+    out = {}
+    for fn, cands in by_file.items():
+        best = None            # (dispositive, sequence, item, votes)
+        for item in cands:
+            votes = fetch_votes(item.get("EventItemId"))
+            if not votes:
+                continue
+            key = (is_dispositive(item.get("EventItemActionName")),
+                   item.get("EventItemAgendaSequence") or 0, item.get("EventItemId") or 0)
+            if best is None or key >= best[0]:
+                best = (key, item, votes)
+        if best:
+            out[fn] = build_record(fn, best[1], best[2], date, body)
+    return out
+
+
+def merge(all_votes, records):
+    """Fold one meeting's records into all_votes by the ranking rule. Returns the count kept."""
+    kept = 0
+    for fn, rec in records.items():
+        if outranks(rec, all_votes.get(fn)):
+            all_votes[fn] = rec
+            kept += 1
+    return kept
+
+
+def save(all_votes, processed_events):
+    # Records keep their order in the file (new ones at the end); the meeting
+    # list is sorted so an unchanged run writes an unchanged file.
+    data = dict(all_votes)
+    data["_processed_events"] = sorted(processed_events, key=lambda x: (len(x), x))
+    with open(OUTPUT_FILE, "w") as f:
+        json.dump(data, f, indent=2)
+
 
 def main():
-    # Load existing votes if present — incremental mode
-    all_votes = {}
-    processed_events = set()
-    start_date = "2020-01-01"
-
+    rebuild = "--rebuild" in sys.argv
+    all_votes, processed_events = {}, set()
+    start_date = START_DATE
     recheck_from = (datetime.date.today() - datetime.timedelta(days=RECHECK_DAYS)).isoformat()
-    if os.path.exists(OUTPUT_FILE):
+
+    if os.path.exists(OUTPUT_FILE) and not rebuild:
         with open(OUTPUT_FILE) as f:
-            all_votes = json.load(f)
-        processed_events = set(all_votes.pop("_processed_events", []))
-        n_mayor = sum(drop_mayors(v) for k, v in all_votes.items() if not k.startswith("_"))
+            loaded = json.load(f)
+        processed_events = set(str(x) for x in loaded.pop("_processed_events", []))
+        all_votes = {k: v for k, v in loaded.items() if not k.startswith("_")}
+        n_mayor = sum(drop_mayors(v) for v in all_votes.values())
         if n_mayor:
             print(f"Removed {n_mayor} mayor entries from existing vote records.")
-        vote_records = {k: v for k, v in all_votes.items() if not k.startswith("_")}
-        if vote_records:
-            latest = max(v.get("meeting_date", "") for v in vote_records.values())
-            # re-fetch from the earlier of the latest vote date and the recheck window
+        if all_votes:
+            latest = max(v.get("meeting_date", "") for v in all_votes.values())
             start_date = min(latest, recheck_from)
-            print(f"Incremental mode — {len(vote_records)} existing records, fetching from {start_date}\n")
-        else:
-            print("Existing file found but empty — fetching all events\n")
+            print(f"Incremental mode: {len(all_votes)} existing records, reading meetings from {start_date}\n")
     else:
-        print("No existing file — fetching all events from 2020\n")
+        print(f"Reading every meeting from {START_DATE}\n")
 
-    print("Fetching City Council events...")
-    events = fetch_all_council_events(start_date)
-    print(f"Total events to process: {len(events)}")
+    print("Fetching Council and committee meetings...")
+    events = fetch_events(start_date)
+    print(f"Meetings to consider: {len(events)}")
 
-    new_votes = 0
-    skipped_procedural = 0
-
+    kept_total = 0
     for i, event in enumerate(events):
         eid = str(event.get("EventId"))
         date = (event.get("EventDate") or "")[:10]
-
+        body = (event.get("EventBodyName") or "").strip()
         if eid in processed_events and date < recheck_from:
-            print(f"  [{i+1}/{len(events)}] {date} — skipping")
             continue
-
-        print(f"  [{i+1}/{len(events)}] {date} — fetching items...", end="", flush=True)
-        items = fetch_event_items(eid)
-
-        # Group items by file number — for each file, find the primary action
-        # items can have multiple entries per file (one per action)
-        file_items = {}
-        for item in items:
-            fn = item.get("EventItemMatterFile")
-            if not fn:
-                continue
-            if fn not in file_items:
-                file_items[fn] = []
-            file_items[fn].append(item)
-
-        vote_count = 0
-        for fn, file_item_list in file_items.items():
-            # Find the best item to use for this file number
-            # Priority: primary action with votes > any item with votes
-            best_item = None
-            best_votes = []
-
-            for item in file_item_list:
-                action_name = item.get("EventItemActionName", "") or ""
-                iid = item.get("EventItemId")
-                
-                # Skip procedural actions
-                a = action_name.lower().strip()
-                skip_this = any(skip in a for skip in SKIP_ACTIONS)
-                if skip_this:
-                    skipped_procedural += 1
-                    continue
-
-                votes = fetch_votes(iid)
-                if not votes:
-                    time.sleep(0.05)
-                    continue
-
-                # Is this a primary action?
-                if is_primary_action(action_name):
-                    best_item = item
-                    best_votes = votes
-                    break  # Take the first primary action with votes
-                elif not best_item:
-                    # Fallback: use first item with votes
-                    best_item = item
-                    best_votes = votes
-                
-                time.sleep(0.05)
-
-            if not best_votes:
-                continue
-
-            # Parse votes
-            yes_full     = [v["VotePersonName"] for v in best_votes if v.get("VoteValueName") == "Yes"]
-            no_full      = [v["VotePersonName"] for v in best_votes if v.get("VoteValueName") == "No"]
-            abstain_full = [v["VotePersonName"] for v in best_votes if v.get("VoteValueName") == "Abstain"]
-            absent_full  = [v["VotePersonName"] for v in best_votes if v.get("VoteValueName") in ("Absent", "Remote")]
-            excused_full = [v["VotePersonName"] for v in best_votes if v.get("VoteValueName") in ("Excused", "Recused")]
-
-            yes_votes     = [n.split()[-1] for n in yes_full]
-            no_votes      = [n.split()[-1] for n in no_full]
-            abstain_votes = [n.split()[-1] for n in abstain_full]
-            absent_votes  = [n.split()[-1] for n in absent_full]
-            excused_votes = [n.split()[-1] for n in excused_full]
-
-            action_used = best_item.get("EventItemActionName", "") if best_item else ""
-            vote_values = list(set(v.get("VoteValueName", "") for v in best_votes))
-
-            all_votes[fn] = {
-                "file_number":   fn,
-                # Legistar matter id of the voted item. Used to attach the vote
-                # to the right record when two records share a file number.
-                "matter_id":     str(best_item.get("EventItemMatterId") or "") if best_item else "",
-                "meeting_date":  date,
-                "action_used":   action_used,
-                "yes_votes":     yes_votes,
-                "no_votes":      no_votes,
-                "abstain_votes": abstain_votes,
-                "absent_votes":  absent_votes,
-                "excused_votes": excused_votes,
-                "yes_full":      yes_full,
-                "no_full":       no_full,
-                "abstain_full":  abstain_full,
-                "absent_full":   absent_full,
-                "excused_full":  excused_full,
-                "vote_values":   vote_values,
-                "total_votes":   len(best_votes)
-            }
-            drop_mayors(all_votes[fn])
-            vote_count += 1
-            new_votes += 1
-            time.sleep(0.1)
-
-        print(f" {vote_count} voted items")
+        print(f"  [{i+1}/{len(events)}] {date} {body}...", end="", flush=True)
+        records = event_records(event)
+        if records is None:
+            print(" items not readable, will retry")
+            continue
+        kept = merge(all_votes, records)
+        kept_total += kept
         processed_events.add(eid)
+        print(f" {len(records)} voted items, {kept} kept")
+        if i % 20 == 0:
+            save(all_votes, processed_events)
 
-        if i % 10 == 0:
-            all_votes["_processed_events"] = list(processed_events)
-            with open(OUTPUT_FILE, "w") as f:
-                json.dump(all_votes, f, indent=2)
-
-    all_votes["_processed_events"] = list(processed_events)
-    with open(OUTPUT_FILE, "w") as f:
-        json.dump(all_votes, f, indent=2)
-
-    vote_records = {k: v for k, v in all_votes.items() if not k.startswith("_")}
-    print(f"\nDone. {new_votes} vote records.")
-    print(f"Procedural votes skipped: {skipped_procedural}")
-    print(f"Output: {OUTPUT_FILE}")
-
-    # Show sample of action names used
+    save(all_votes, processed_events)
     from collections import Counter
-    actions = Counter(r.get("action_used","") for r in vote_records.values())
-    print("\nTop action names used:")
-    for a, c in actions.most_common(10):
-        print(f"  {c:4d}  {a}")
+    levels = Counter(v.get("level", "council") for v in all_votes.values())
+    print(f"\nDone. {len(all_votes)} vote records ({levels['council']} council, {levels['committee']} committee); "
+          f"{kept_total} written this run.")
+
 
 if __name__ == "__main__":
     main()
