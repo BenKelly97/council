@@ -102,6 +102,8 @@ main{padding:1.5rem 0 3rem}
 .result-count strong{color:var(--text);font-weight:600}
 .clear-btn{font-size:13px;color:var(--accent);cursor:pointer;background:none;border:none;padding:0}
 .clear-btn:hover{text-decoration:underline}
+.link-banner{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin:0 0 14px;padding:10px 14px;background:var(--blue-bg);color:var(--blue-text);border-radius:8px;font-size:14px;line-height:1.4}
+.link-banner b{font-weight:600}
 .sort-group{display:flex;align-items:center;gap:6px;margin-left:auto;font-size:13px;color:var(--text2)}
 .sort-group select{padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:13px;outline:none}
 
@@ -223,6 +225,8 @@ main{padding:1.5rem 0 3rem}
       </details>
     </div>
 
+    <div class="link-banner" id="link-banner" style="display:none"></div>
+
     <div class="toolbar">
       <div class="result-count" id="result-count"></div>
       <button class="clear-btn" id="clear-btn" onclick="clearFilters()" style="display:none">Clear filters</button>
@@ -248,6 +252,56 @@ const PAGE_SIZE = 20;
 let ALL = [];
 let filtered = [];
 let page = 0;
+
+// Item lists from a link: ?items=<file number>,<file number>,...&label=<text>
+// shows only those records (other filters still apply within them).
+let LINK_ITEMS = null;
+let LINK_LABEL = '';
+
+function readLinkParams() {
+  let params;
+  try { params = new URLSearchParams(window.location.search); } catch (e) { return; }
+  const raw = params.get('items');
+  if (!raw) return;
+  const ids = raw.split(',').map(x => x.trim()).filter(x => /^[A-Za-z0-9-]{1,20}$/.test(x));
+  if (!ids.length) return;
+  LINK_ITEMS = new Set(ids);
+  LINK_LABEL = (params.get('label') || '').trim().slice(0, 160);
+}
+
+function renderLinkBanner() {
+  const box = document.getElementById('link-banner');
+  if (!LINK_ITEMS) { box.style.display = 'none'; box.textContent = ''; return; }
+  const onSite = new Set(ALL.map(r => r.f));
+  const missing = [...LINK_ITEMS].filter(f => !onSite.has(f)).length;
+  const n = LINK_ITEMS.size;
+  box.textContent = '';
+  const text = document.createElement('span');
+  if (LINK_LABEL) {
+    const b = document.createElement('b');
+    b.textContent = LINK_LABEL;
+    text.appendChild(b);
+    text.appendChild(document.createTextNode(' · '));
+  }
+  text.appendChild(document.createTextNode(n.toLocaleString() + (n === 1 ? ' file number' : ' file numbers') + ' from a link' +
+    (missing ? ' (' + missing + ' not on this site)' : '') + '.'));
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'clear-btn';
+  btn.textContent = 'Show all items';
+  btn.onclick = clearLinkItems;
+  box.appendChild(text);
+  box.appendChild(btn);
+  box.style.display = 'flex';
+}
+
+function clearLinkItems() {
+  LINK_ITEMS = null;
+  LINK_LABEL = '';
+  try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
+  renderLinkBanner();
+  onFilter();
+}
 
 // Status filter groups. Legistar records the same outcome under several
 // labels (committee recommendation "Pass" vs. council action "Passed", etc.)
@@ -420,13 +474,14 @@ function getFilters() {
 }
 
 function hasActiveFilters(f) {
-  return f.q || f.topic || f.action || f.geo || f.year || f.status || f.sponsor.length;
+  return LINK_ITEMS || f.q || f.topic || f.action || f.geo || f.year || f.status || f.sponsor.length;
 }
 
 function applyFilters() {
   const f = getFilters();
   const sq = SiteSearch.compile(f.q);
   filtered = ALL.filter(r => {
+    if (LINK_ITEMS && !LINK_ITEMS.has(r.f)) return false;
     if (sq && !SiteSearch.test(sq, (r.f || '') + ' ' + r.t + ' ' + r.sm)) return false;
     if (f.topic && !(r.tp || '').split('|').includes(f.topic)) return false;
     if (f.action && r.mt !== f.action) return false;
@@ -454,6 +509,12 @@ function onFilter() { page = 0; applyFilters(); applySort(); render(); }
 function onSort() { applySort(); render(); }
 
 function clearFilters() {
+  if (LINK_ITEMS) {
+    LINK_ITEMS = null;
+    LINK_LABEL = '';
+    try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
+    renderLinkBanner();
+  }
   document.getElementById('search').value = '';
   ['f-topic','f-action','f-geo','f-year','f-status'].forEach(id => document.getElementById(id).value = '');
   document.querySelectorAll('#sponsor-options input:checked').forEach(el => { el.checked = false; });
@@ -645,6 +706,8 @@ async function loadData() {
     } catch (e) { /* no pending overrides -- fine */ }
     populateFilters();
     populateHeader();
+    readLinkParams();
+    renderLinkBanner();
     applyFilters();
     applySort();
     render();
