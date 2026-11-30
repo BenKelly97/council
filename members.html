@@ -293,7 +293,7 @@ html += `<div class="vote-item">
 </div>
 ${r.sm ? `<div class="card-summary">${r.sm}</div>` : ''}
 <div class="card-footer">
-${topics}${actionBadge}${geo}
+${r.vote_body ? `<span class="tag b-neutral">Committee vote: ${String(r.vote_body).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>` : ''}${topics}${actionBadge}${geo}
 ${showStatus ? `<span class="tag ${statusClass}">${rawStatus}</span>` : ''}
 </div>
 <div class="suggest-slot" data-f="${(r.f || '').toString().replace(/"/g, '&quot;')}" data-t="${(r.t || r.rt || '').replace(/"/g, '&quot;')}" data-sm="${(r.sm || '').replace(/"/g, '&quot;')}" data-legistar="${r.legistar_url || ''}" data-page="members"></div>

@@ -552,7 +552,7 @@ function render() {
       const absent = r.vote_absent || [];
       const excused = r.vote_excused || [];
       voteHtml = `<div class="vote-row">
-        <div class="vote-label">Vote breakdown</div>
+        <div class="vote-label">${r.vote_body ? 'Committee vote: ' + escAttr(r.vote_body) + '. No Council roll call on file.' : 'Vote breakdown'}</div>
         <div class="vote-groups">
           <div class="vote-group"><span class="vote-group-label vote-yes">Yes (${yes.length}):</span>${voterNames(yes) || '—'}</div>
           ${no.length ? `<div class="vote-group"><span class="vote-group-label vote-no">No (${no.length}):</span>${voterNames(no)}</div>` : ''}

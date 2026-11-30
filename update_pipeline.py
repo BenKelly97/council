@@ -862,6 +862,10 @@ def build_json(csv_rows, legistar_links, vote_lookup=None, geo_by_address=None):
             rec["vote_abstain"] = v.get("abstain_votes", [])
             rec["vote_absent"]  = v.get("absent_votes", [])
             rec["vote_excused"] = v.get("excused_votes", [])
+            # Items that never had a Council roll call keep their committee vote;
+            # the pages label it with the committee's name.
+            if v.get("level") == "committee":
+                rec["vote_body"] = v.get("body") or "Committee"
         out.append(rec)
     return out
 

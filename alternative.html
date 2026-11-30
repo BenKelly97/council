@@ -313,6 +313,10 @@ rows.sort((a, b) => a.surname.localeCompare(b.surname));
 return rows;
 }
 
+function escText(s) {
+return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 function outcomeLine(r) {
 const yes = r.vote_yes || [];
 const no = r.vote_no || [];
@@ -323,6 +327,7 @@ const verb = passed ? 'adopted' : failed ? 'failed to be adopted' : (r.st || 're
 const parts = [`yeas ${yes.length} (${voterNames(yes) || '—'})`];
 if (no.length) parts.push(`nays ${no.length} (${voterNames(no)})`);
 if (absent.length) parts.push(`absent ${absent.length} (${voterNames(absent)})`);
+if (r.vote_body) return `Committee vote (${escText(r.vote_body)}); no Council roll call on file. The matter was ${verb}: ${parts.join(', ')}.`;
 return `The matter was ${verb}: ${parts.join(', ')}.`;
 }
 
@@ -507,7 +512,7 @@ return `<div class="docket" onclick="toggleCard(this)">
 <div class="docket-main">
 <div class="docket-num">File #${r.f || '—'}</div>
 <div class="docket-subject">${r.t || r.rt || '(untitled)'}</div>
-<div class="docket-date">${r.d || ''}${itemSponsors(r).length ? ' &middot; Sponsor: ' + itemSponsors(r).join(', ') : ''}</div>
+<div class="docket-date">${r.d || ''}${itemSponsors(r).length ? ' &middot; Sponsor: ' + itemSponsors(r).join(', ') : ''}${r.vote_body ? ' &middot; Committee vote: ' + escText(r.vote_body) : ''}</div>
 ${tagsPreviewHtml ? `<div class="tag-preview">${tagsPreviewHtml}</div>` : ''}
 </div>
 <div class="chevron">&#9662;</div>

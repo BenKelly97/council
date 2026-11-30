@@ -18,7 +18,7 @@ votes of the same level the later meeting wins.
 Procedural roll calls are never kept: referrals, emergency clauses,
 suspensions of the three readings, reconsideration and tabling. Committee
 recommendations ("Recommend Passage") and adoptions as amended are not
-procedural.
+procedural. A roll call with no Yes or No vote recorded is not kept.
 
 Each record carries "level" ("council" or "committee") and "body" (the
 Legistar body name) so pages can tell the two apart.
@@ -53,7 +53,9 @@ COUNCIL_BODY = "Cincinnati City Council"
 # Meetings newer than this many days are re-read on every run, even if they
 # were processed before. Votes and minutes are often posted days after the
 # meeting; without this, a meeting read before its votes were posted stayed
-# empty permanently.
+# empty permanently. A meeting is marked as read only once it has taken place
+# and Legistar lists its items, so a meeting whose agenda is posted late is
+# still read when it appears.
 RECHECK_DAYS = 45
 
 # Substrings (lower case) of action names that mark a procedural roll call.
@@ -189,8 +191,9 @@ def build_record(fn, item, votes, date, body):
 
 
 def event_records(event, fetch_items=None, fetch_votes=None):
-    """Vote records from one meeting: {file_number: record}. Returns None when the
-    meeting's items could not be read (so the meeting is retried next run)."""
+    """Vote records from one meeting: ({file_number: record}, number of items).
+    Returns (None, 0) when the meeting's items could not be read (so the meeting
+    is retried next run)."""
     fetch_items = fetch_items or (lambda eid: api_get(f"{API_BASE}/events/{eid}/eventitems"))
     fetch_votes = fetch_votes or (lambda iid: api_get(f"{API_BASE}/eventitems/{iid}/votes"))
     eid = event.get("EventId")
@@ -198,7 +201,7 @@ def event_records(event, fetch_items=None, fetch_votes=None):
     body = event.get("EventBodyName") or ""
     items = fetch_items(eid)
     if items is None:
-        return None
+        return None, 0
     by_file = {}
     for item in items:
         fn = item.get("EventItemMatterFile")
@@ -209,10 +212,10 @@ def event_records(event, fetch_items=None, fetch_votes=None):
 
     out = {}
     for fn, cands in by_file.items():
-        best = None            # (dispositive, sequence, item, votes)
+        best = None            # (key, item, votes); key = (dispositive, agenda sequence, item id)
         for item in cands:
             votes = fetch_votes(item.get("EventItemId"))
-            if not votes:
+            if not votes or not any(v.get("VoteValueName") in ("Yes", "No") for v in votes):
                 continue
             key = (is_dispositive(item.get("EventItemActionName")),
                    item.get("EventItemAgendaSequence") or 0, item.get("EventItemId") or 0)
@@ -220,7 +223,7 @@ def event_records(event, fetch_items=None, fetch_votes=None):
                 best = (key, item, votes)
         if best:
             out[fn] = build_record(fn, best[1], best[2], date, body)
-    return out
+    return out, len(items)
 
 
 def merge(all_votes, records):
@@ -267,6 +270,7 @@ def main():
     events = fetch_events(start_date)
     print(f"Meetings to consider: {len(events)}")
 
+    today = datetime.date.today().isoformat()
     kept_total = 0
     for i, event in enumerate(events):
         eid = str(event.get("EventId"))
@@ -275,14 +279,15 @@ def main():
         if eid in processed_events and date < recheck_from:
             continue
         print(f"  [{i+1}/{len(events)}] {date} {body}...", end="", flush=True)
-        records = event_records(event)
+        records, n_items = event_records(event)
         if records is None:
             print(" items not readable, will retry")
             continue
         kept = merge(all_votes, records)
         kept_total += kept
-        processed_events.add(eid)
-        print(f" {len(records)} voted items, {kept} kept")
+        if date < today and n_items:
+            processed_events.add(eid)
+        print(f" {n_items} items, {len(records)} voted, {kept} kept")
         if i % 20 == 0:
             save(all_votes, processed_events)
 
