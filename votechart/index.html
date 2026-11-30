@@ -330,6 +330,7 @@ td.cell{width:32px}
         t: meta.t || '',
         st: meta.st || '',
         url: meta.url || '',
+        body: v.level === 'committee' ? (v.body || 'Committee') : '',
         yes: yesList,
         no: noList
       });
@@ -596,7 +597,7 @@ td.cell{width:32px}
     item.className = 'detail-item';
     var num = document.createElement('div');
     num.className = 'detail-item-num';
-    num.textContent = 'File #' + (rec.f || '—') + ' · ' + fmtDate(rec.d);
+    num.textContent = 'File #' + (rec.f || '—') + ' · ' + fmtDate(rec.d) + (rec.body ? ' · Committee vote: ' + rec.body : '');
     item.appendChild(num);
     var title = document.createElement('div');
     title.className = 'detail-item-title';
