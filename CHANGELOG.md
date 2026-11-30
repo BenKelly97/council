@@ -2,6 +2,18 @@
 
 Notable changes to the Cincinnati City Council transparency site, most recent first. Each entry names the files touched and the live GitHub commit.
 
+## 2026-11-29 — Votes cleanup; committee votes labelled on the pages
+
+Commits: [7a34b2d](https://github.com/BenKelly97/council/commit/7a34b2d) (vote data, scraper, pipeline, three pages), [8ad8129](https://github.com/BenKelly97/council/commit/8ad8129) (vote chart).
+
+Vote data (`votes_api.json`): every record now carries its Legistar matter id (filled on 4,197 records written before 2026-10-14; none of them moves to a different site record); the leftover `meeting_body` field (65 records, from the 2026-09-21 scraper) is removed; `vote_values` lists are sorted; 4 committee records whose roll call had no Yes or No vote recorded are removed (202002026, 202101243, 202101937, 201900213; they showed empty vote lists); 4 future meetings are taken off the processed list. 4,510 records: 4,445 Council, 65 committee.
+
+Scraper (`scrape_votes_api.py`): a roll call with no Yes or No vote is not kept; a meeting is marked as read only after its date and once Legistar lists its items, so a meeting whose agenda or votes are posted late is still read (before, a future or empty meeting was marked read and skipped once it was 45 days old). Tested with an incremental run on the cleaned file: no record changed.
+
+Pages: `update_pipeline.py` adds `vote_body` (the committee name) to `council_data.json` records whose vote is a committee roll call. `index.html` shows "Committee vote: <committee>. No Council roll call on file." in place of "Vote breakdown"; `alternative.html` adds "Committee vote: <committee>" to the date line and the outcome sentence; `members.html` adds a "Committee vote: <committee>" tag to the vote; `votechart/index.html` adds "Committee vote: <committee>" to the item line in a pair's details. Council votes look as before. Tested in a browser against the cleaned data (Harris's member record shows 15 committee votes labelled; Harris–Jeffreys pair details label 202201129, 202200491, 202103223 and 202402016).
+
+Files: `votes_api.json`, `scrape_votes_api.py`, `update_pipeline.py`, `index.html`, `members.html`, `alternative.html`, `votechart/index.html`.
+
 ## 2026-11-29 — Votes: Council vote kept over committee vote; committee-only items read again
 
 `scrape_votes_api.py` rewritten and `votes_api.json` rebuilt from every Council and committee meeting since 2020 ([086970b](https://github.com/BenKelly97/council/commit/086970baf1dcc5dd77d8a73f8ea7ccaf9980b241)). `council_data.json` takes the corrected votes at the next data update.
