@@ -2,6 +2,20 @@
 
 Notable changes to the Cincinnati City Council transparency site, most recent first. Each entry names the files touched and the live GitHub commit.
 
+## 2026-11-29 — Votes: Council vote kept over committee vote; committee-only items read again
+
+`scrape_votes_api.py` rewritten and `votes_api.json` rebuilt from every Council and committee meeting since 2020 ([086970b](https://github.com/BenKelly97/council/commit/086970baf1dcc5dd77d8a73f8ea7ccaf9980b241)). `council_data.json` takes the corrected votes at the next data update.
+
+Rule for the one vote kept per item: the latest non-procedural roll call at a full Council meeting; if the item never had a Council roll call, the latest non-procedural committee roll call. A Council vote always outranks a committee vote. Procedural roll calls (referrals, emergency clauses, suspensions of the three readings, reconsideration, tabling) are never kept; committee recommendations and adoptions as amended are not procedural. Each record now carries `level` ("council" or "committee") and `body` (the Legistar body name).
+
+Why: the 2026-09-21 change (e6ffe60) read committee meetings after the Council meetings had already been read, so for 136 items it replaced the Council vote with the earlier committee vote (for example 202201470 and 202201471 showed the June 21, 2022 committee vote instead of the June 23 Council vote). The 2026-10-08 change (18598f9) went back to Council meetings only, which left those 136 records wrong and stopped reading items voted on only in committee.
+
+Result (1,412 meetings read, none unreadable): 4,514 records, 4,445 Council and 69 committee. 136 records changed from a committee vote to the Council vote; 2 Council records changed to the Council's final roll call that day ("Passed Emergency" after "Passed"); 4 committee-only items added (202400936, 202602499, 202602831, 202602926); 2 removed (202602543, a failed suspension of the three readings; 202103091, a roll call with no yes or no votes). 4,372 records keep the same vote. Council records match the Council archive's roll calls (latest non-procedural Council roll call) for every item. The site build changes vote fields on 144 records. The meeting list in the file is now sorted, which ends the daily reordering churn noted 2026-10-25.
+
+Incremental daily runs now read Council and committee meetings in the 45-day window (about 30 meetings, about 2 minutes, tested).
+
+Files: `scrape_votes_api.py`, `votes_api.json`.
+
 ## 2026-11-29 — Item lists from a link
 
 The main list (`index.html`, [739b019](https://github.com/BenKelly97/council/commit/739b0192d6f2140776f6862a1f2006fda032185b)) accepts a list of file numbers in its address: `?items=202301234,202305678&label=Some%20label` shows only those records, with a banner giving the label, how many file numbers the link holds and how many of them are not on the site. Search and the other filters still apply within the list. "Show all items" in the banner and "Clear filters" drop the list and return to the full record. File numbers are read as letters, digits and hyphens only; the label is shown as plain text, at most 160 characters. Used by the member Wrapped canvases, whose figures link to the items behind them. Tested in a browser against the live data (16-, 66-, 69- and 139-item links; clearing; search within a list).
