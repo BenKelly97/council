@@ -193698,6 +193698,51 @@
     ],
     "total_votes": 9
   },
+  "202603004": {
+    "file_number": "202603004",
+    "matter_id": "53745",
+    "meeting_date": "2026-12-02",
+    "level": "council",
+    "body": "Cincinnati City Council",
+    "action_used": "Adopted",
+    "yes_votes": [
+      "Kearney",
+      "Johnson",
+      "James",
+      "Owens",
+      "Nolan",
+      "Albi",
+      "Cramerding",
+      "Jeffreys"
+    ],
+    "no_votes": [],
+    "abstain_votes": [],
+    "absent_votes": [],
+    "excused_votes": [
+      "Walsh"
+    ],
+    "yes_full": [
+      "Jan-Michele Kearney",
+      "Scotty Johnson",
+      "Ryan James",
+      "Meeka Owens",
+      "Evan Nolan",
+      "Anna Albi",
+      "Jeff Cramerding",
+      "Mark Jeffreys"
+    ],
+    "no_full": [],
+    "abstain_full": [],
+    "absent_full": [],
+    "excused_full": [
+      "Seth Walsh"
+    ],
+    "vote_values": [
+      "Excused",
+      "Yes"
+    ],
+    "total_votes": 9
+  },
   "_processed_events": [
     "1274",
     "1275",
