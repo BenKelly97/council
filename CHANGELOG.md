@@ -2,6 +2,14 @@
 
 Notable changes to the Cincinnati City Council transparency site, most recent first. Each entry names the files touched and the live GitHub commit.
 
+## 2026-12-13 — Blog: clickable footnotes
+
+In the home-page repository BenKelly97/benkelly97.github.io, `.github/blog/build_blog.py` now links Medium-style footnotes ([e0c77db](https://github.com/BenKelly97/benkelly97.github.io/commit/e0c77db1a7984ee84de038746517cbe3eecce0a5); started from ff6df4c). `add_footnotes()` treats a paragraph that starts with a superscript number (¹, ², ¹⁰ ...) as a note and the same superscript elsewhere in the text, outside a link, as a marker. Each marker becomes a link to its note (`#fn-N`); a script on the page opens the note, with its link, in a box below the marker (closed by ×, Escape, a click elsewhere, or a second click on the marker). Without the script the marker still jumps to the note. A superscript with no matching note is left as it is. Pages are rebuilt from `posts.json`, so older posts got the same treatment; the stored post text is not changed.
+
+Checked: build run on the six existing posts with no other change to their text (Decoding NIMBY Excuses has no footnotes and its page is byte-identical); browser test of the box at desktop and phone width, light and dark. Live after Blog update run #34 ([commit 2026-12-13 20:10 UTC](https://github.com/BenKelly97/benkelly97.github.io/commits/main)): "America's Vibes-Based Building Code" shows 33 markers and 28 notes, all linked; "The Case for Parking Tickets" shows 3. Deployed `build_blog.py` matches the tested file (SHA-256 4679d985…).
+
+Files (home-page repository): `.github/blog/build_blog.py`; pages under `blog/` rebuilt by the workflow.
+
 ## 2026-11-29 — Votes cleanup; committee votes labelled on the pages
 
 Commits: [7a34b2d](https://github.com/BenKelly97/council/commit/7a34b2d) (vote data, scraper, pipeline, three pages), [8ad8129](https://github.com/BenKelly97/council/commit/8ad8129) (vote chart).
