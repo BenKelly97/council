@@ -47,6 +47,9 @@ import requests
 
 OUTPUT_FILE = "votes_api.json"
 API_BASE = os.environ.get("LEGISTAR_API_BASE", "https://webapi.legistar.com/v1/cincinnatioh").rstrip("/")
+# Granicus requires this User-Agent on Legistar Web API requests (Juan Rojas,
+# Granicus support, 2026-12-21). Requests without it get 403 Forbidden.
+API_HEADERS = {"User-Agent": "GovMeetingsLegistarAPI"}
 START_DATE = "2020-01-01"
 COUNCIL_BODY = "Cincinnati City Council"
 
@@ -130,7 +133,7 @@ def outranks(new, old):
 def api_get(url, tries=3):
     for attempt in range(tries):
         try:
-            resp = requests.get(url, timeout=30)
+            resp = requests.get(url, headers=API_HEADERS, timeout=30)
             if resp.status_code == 200:
                 return resp.json()
             if resp.status_code == 404:
@@ -148,7 +151,7 @@ def fetch_events(start_date):
     while True:
         url = (f"{API_BASE}/events?$top=1000&$skip={skip}"
                f"&$filter=EventDate+ge+datetime'{start_date}T00:00:00'&$orderby=EventDate+asc")
-        resp = requests.get(url, timeout=30)
+        resp = requests.get(url, headers=API_HEADERS, timeout=30)
         resp.raise_for_status()
         data = resp.json()
         events.extend(data)

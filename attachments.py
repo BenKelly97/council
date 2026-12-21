@@ -27,6 +27,10 @@ from datetime import datetime, timedelta
 
 import requests
 
+# Granicus requires this User-Agent on Legistar Web API requests (Juan Rojas,
+# Granicus support, 2026-12-21). Requests without it get 403 Forbidden.
+API_HEADERS = {"User-Agent": "GovMeetingsLegistarAPI", "Accept": "application/json"}
+
 CACHE_FILE = "attachment_text.json"
 TEXT_MAX = 6000          # characters kept in the cache per item
 PROMPT_MAX = 3000        # characters sent to the model per item
@@ -77,7 +81,7 @@ def _get(url, timeout=60, tries=3, headers=None):
 def list_attachments(api_base, matter_id):
     """Return [(attachment_id, name, url, sort)] for a matter, from the public API.
     The API answers in JSON unless asked for XML; JSON is requested explicitly."""
-    r = _get(f"{api_base}/matters/{matter_id}/attachments", headers={"Accept": "application/json"})
+    r = _get(f"{api_base}/matters/{matter_id}/attachments", headers=API_HEADERS)
     out = []
     for a in r.json() or []:
         if a.get("MatterAttachmentShowOnInternetPage") is False:

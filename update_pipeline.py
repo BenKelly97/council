@@ -82,6 +82,9 @@ FULL_SYNC_SINCE = "2018-01-01"
 SITE_START = FULL_SYNC_SINCE
 
 API_BASE = os.environ.get("LEGISTAR_API_BASE", "https://webapi.legistar.com/v1/cincinnatioh").rstrip("/")
+# Granicus requires this User-Agent on Legistar Web API requests (Juan Rojas,
+# Granicus support, 2026-12-21). Requests without it get 403 Forbidden.
+API_USER_AGENT = "GovMeetingsLegistarAPI"
 
 PAGE_SIZE          = 1000
 DELAY_BETWEEN_ITEMS = 0.3
@@ -160,10 +163,11 @@ def strip_rtf(text):
     return text
 
 def http_get_text(url, headers=None, tries=3):
-    """GET with retries; raises after the last attempt."""
+    """GET a Legistar Web API URL with retries; raises after the last attempt."""
+    headers = {"User-Agent": API_USER_AGENT, **(headers or {})}
     for attempt in range(1, tries + 1):
         try:
-            resp = requests.get(url, headers=headers or {}, timeout=60)
+            resp = requests.get(url, headers=headers, timeout=60)
             resp.raise_for_status()
             return resp.text
         except Exception as e:
