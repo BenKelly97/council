@@ -28,8 +28,9 @@ from datetime import datetime, timedelta
 import requests
 
 # Granicus requires this User-Agent on Legistar Web API requests (Juan Rojas,
-# Granicus support, 2026-12-21). Requests without it get 403 Forbidden.
-API_HEADERS = {"User-Agent": "GovMeetingsLegistarAPI", "Accept": "application/json"}
+# Granicus support, 2026-12-21). Attachment files on legistar1.com also refuse
+# requests without it (403 Forbidden, tested 2026-12-21). _get() sends it on every request.
+USER_AGENT = "GovMeetingsLegistarAPI"
 
 CACHE_FILE = "attachment_text.json"
 TEXT_MAX = 6000          # characters kept in the cache per item
@@ -69,7 +70,8 @@ def save_cache(cache, path=CACHE_FILE):
 def _get(url, timeout=60, tries=3, headers=None):
     for attempt in range(1, tries + 1):
         try:
-            r = requests.get(url, timeout=timeout, headers=headers or {})
+            r = requests.get(url, timeout=timeout,
+                             headers={"User-Agent": USER_AGENT, **(headers or {})})
             r.raise_for_status()
             return r
         except Exception:
@@ -81,7 +83,7 @@ def _get(url, timeout=60, tries=3, headers=None):
 def list_attachments(api_base, matter_id):
     """Return [(attachment_id, name, url, sort)] for a matter, from the public API.
     The API answers in JSON unless asked for XML; JSON is requested explicitly."""
-    r = _get(f"{api_base}/matters/{matter_id}/attachments", headers=API_HEADERS)
+    r = _get(f"{api_base}/matters/{matter_id}/attachments", headers={"Accept": "application/json"})
     out = []
     for a in r.json() or []:
         if a.get("MatterAttachmentShowOnInternetPage") is False:
