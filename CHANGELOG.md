@@ -10,7 +10,7 @@ From 2026-12-07 every data update failed: the Legistar Web API answered the firs
 
 Checked: before the commit, each changed request function run against the live API (events, event items, votes, matters, matter attachments) and a full local run of `scrape_votes_api.py` (115 vote records written). Deployed files match the tested files (SHA-256 3ff30810…, b33b6a60…, fe734963…). Manual run #174 succeeded ([5a9a1ce](https://github.com/BenKelly97/council/commit/5a9a1ce3)): 115 vote records written (4,585 total), 58 new matters added and tagged ($0.10), 107 refreshed; site data now includes meetings through the 2026-12-16 Council meeting.
 
-Not fixed: the 4 attachment PDF downloads in that run got 403 Forbidden from cincinnatioh.legistar1.com, so those 4 items keep their short titles until the attachment text can be read. Granicus's User-Agent was given for the API; whether it also applies to attachment downloads is not confirmed.
+In that run the 4 attachment PDF downloads got 403 Forbidden from cincinnatioh.legistar1.com. Tested afterwards: that server and cincinnatioh.legistar.com also refuse the default User-Agent and accept `GovMeetingsLegistarAPI`. `attachments.py` now sends it on every request, attachment downloads included ([662f310](https://github.com/BenKelly97/council/commit/662f3103)). The fix was run locally on the 4 items (matter ids 53862, 53869, 53873, 53897): all 4 attachments downloaded and read. The pipeline re-checks them on the next scheduled run (a failed item is not re-checked on the day it failed). The meeting-page scrape of cincinnatioh.legistar.com sends `Mozilla/5.0`, which is accepted; it is unchanged.
 
 Files: `scrape_votes_api.py`, `update_pipeline.py`, `attachments.py`.
 
