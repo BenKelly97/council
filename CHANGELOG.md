@@ -2,6 +2,18 @@
 
 Notable changes to the Cincinnati City Council transparency site, most recent first. Each entry names the files touched and the live GitHub commit.
 
+## 2026-12-21 — Legistar API: approved User-Agent; data updates running again
+
+From 2026-12-07 every data update failed: the Legistar Web API answered the first request with 403 Forbidden (the 2026-12-06 run got 500 Internal Server Error). The block applied to any request not made from a web browser, from GitHub Actions and from a home connection alike. Granicus support (Juan Rojas, 2026-12-21) said API clients must now send the User-Agent `GovMeetingsLegistarAPI`.
+
+`scrape_votes_api.py`, `update_pipeline.py` and `attachments.py` now send that User-Agent on every Web API request ([dced7a4](https://github.com/BenKelly97/council/commit/dced7a484af7); started from db10170). Attachment file downloads from cincinnatioh.legistar1.com and the meeting-page scrape of cincinnatioh.legistar.com are unchanged.
+
+Checked: before the commit, each changed request function run against the live API (events, event items, votes, matters, matter attachments) and a full local run of `scrape_votes_api.py` (115 vote records written). Deployed files match the tested files (SHA-256 3ff30810…, b33b6a60…, fe734963…). Manual run #174 succeeded ([5a9a1ce](https://github.com/BenKelly97/council/commit/5a9a1ce3)): 115 vote records written (4,585 total), 58 new matters added and tagged ($0.10), 107 refreshed; site data now includes meetings through the 2026-12-16 Council meeting.
+
+Not fixed: the 4 attachment PDF downloads in that run got 403 Forbidden from cincinnatioh.legistar1.com, so those 4 items keep their short titles until the attachment text can be read. Granicus's User-Agent was given for the API; whether it also applies to attachment downloads is not confirmed.
+
+Files: `scrape_votes_api.py`, `update_pipeline.py`, `attachments.py`.
+
 ## 2026-12-13 — Blog: clickable footnotes
 
 In the home-page repository BenKelly97/benkelly97.github.io, `.github/blog/build_blog.py` now links Medium-style footnotes ([e0c77db](https://github.com/BenKelly97/benkelly97.github.io/commit/e0c77db1a7984ee84de038746517cbe3eecce0a5); started from ff6df4c). `add_footnotes()` treats a paragraph that starts with a superscript number (¹, ², ¹⁰ ...) as a note and the same superscript elsewhere in the text, outside a link, as a marker. Each marker becomes a link to its note (`#fn-N`); a script on the page opens the note, with its link, in a box below the marker (closed by ×, Escape, a click elsewhere, or a second click on the marker). Without the script the marker still jumps to the note. A superscript with no matching note is left as it is. Pages are rebuilt from `posts.json`, so older posts got the same treatment; the stored post text is not changed.
