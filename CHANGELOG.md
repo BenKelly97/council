@@ -2,6 +2,12 @@
 
 Notable changes to the Cincinnati City Council transparency site, most recent first. Each entry names the files touched and the live GitHub commit.
 
+## 2026-12-29 — Preliminary agendas: last 30 days only
+
+Preliminary committee agendas now list only items Council referred in the last 30 days (`PRELIM_DAYS = 30`), replacing the fixed start of 2026-01-01. Older referrals that never reached a posted agenda no longer appear. On today's data this removes 202600993 and 202601367 (Budget, referred March 4 and April 15) and 202602970 (Youth & Human Services, referred November 12); 6 items remain. `agenda.json` field `preliminary_since` is now the rolling start date.
+
+Files: `update_pipeline.py`, `agenda.html`, `CHANGELOG.md`.
+
 ## 2026-12-29 — Meetings page: preliminary committee agendas
 
 The Upcoming tab of `agenda.html` now lists, above the posted agendas, each committee's items that Council referred to it and that are not yet on any posted agenda. This is built by the site from Council's referrals in Legistar and is labeled as not an official agenda.

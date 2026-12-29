@@ -305,7 +305,7 @@ function prelimHtml(body) {
     </div>`;
   }).join('');
   return `<h2 class="prelim-head">Preliminary committee agendas</h2>
-    <p class="prelim-note">Items Council has referred to a committee since ${esc(since)} that are not yet on any posted agenda. This list is built by this site from Council's referrals in Legistar; the committee chair sets the actual agenda, and an item leaves this list once it appears on a posted agenda or is finally acted on.</p>
+    <p class="prelim-note">Items Council has referred to a committee in the last 30 days (since ${esc(since)}) that are not yet on any posted agenda. This list is built by this site from Council's referrals in Legistar; the committee chair sets the actual agenda, and an item leaves this list once it appears on a posted agenda or is finally acted on.</p>
     ${boxes}<h2 class="prelim-head">Posted agendas</h2>`;
 }
 let CURRENT = [];
