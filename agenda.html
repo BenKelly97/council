@@ -92,6 +92,9 @@ h1{font-size:20px;font-weight:600;letter-spacing:-0.01em;margin-bottom:0.25rem}
 .badge.final{background:var(--green-bg);color:var(--green-text)}
 .badge.cancel{background:var(--red-bg);color:var(--red-text)}
 .badge.note{white-space:normal}
+.meeting.prelim{border-style:dashed;background:var(--bg2)}
+.prelim-head{font-size:15px;font-weight:600;margin:0.25rem 0 0.4rem}
+.prelim-note{font-size:12.5px;color:var(--text3);margin:0 0 0.75rem;line-height:1.45}
 .meeting.cancelled .m-date,.meeting.cancelled .m-body{text-decoration:line-through;color:var(--text3)}
 .items{list-style:none;margin-top:0.75rem;border-top:1px solid var(--border)}
 .items li{display:grid;grid-template-columns:2.2rem 1fr;gap:4px 8px;padding:7px 0;border-bottom:1px solid var(--border);font-size:14px}
@@ -287,6 +290,24 @@ function meetingHtml(m, idx) {
     ${list}
   </div>`;
 }
+// Preliminary agendas: items Council referred to a committee that are not yet on any
+// posted agenda (built by the daily update from Council referrals; see agenda.json).
+function prelimHtml(body) {
+  const ps = ((DATA && DATA.preliminary) || []).filter(p => !body || p.body === body);
+  if (!ps.length) return '';
+  const since = DATA.preliminary_since ? fmtDate(DATA.preliminary_since) : '';
+  const boxes = ps.map(p => {
+    const items = p.items.map((it, i) => itemHtml({ ...it, n: (i + 1) + '.', mt: [it.mt, 'Referred ' + fmtDate(it.referred)].filter(Boolean).join(' · ') }, false)).join('');
+    return `<div class="meeting prelim">
+      <div class="m-head"><span class="m-body">${esc(p.body)}</span><span class="badge draft">Preliminary, not an official agenda</span></div>
+      <div class="m-meta">${p.items.length} item${p.items.length === 1 ? '' : 's'} referred by Council, not yet on a posted agenda</div>
+      <ul class="items">${items}</ul>
+    </div>`;
+  }).join('');
+  return `<h2 class="prelim-head">Preliminary committee agendas</h2>
+    <p class="prelim-note">Items Council has referred to a committee since ${esc(since)} that are not yet on any posted agenda. This list is built by this site from Council's referrals in Legistar; the committee chair sets the actual agenda, and an item leaves this list once it appears on a posted agenda or is finally acted on.</p>
+    ${boxes}<h2 class="prelim-head">Posted agendas</h2>`;
+}
 let CURRENT = [];
 function render() {
   const body = document.getElementById('body-select').value;
@@ -311,8 +332,8 @@ function render() {
   document.getElementById('count').textContent = ms.length + (ms.length === 1 ? ' meeting' : ' meetings');
   const none = view === 'up' ? 'No upcoming meetings are posted in Legistar for the next 30 days'
     : view === 'past' ? 'No meetings in the last 14 days' : 'No meetings match';
-  document.getElementById('list').innerHTML = ms.length ? ms.map(meetingHtml).join('')
-    : `<div class="empty">${none}${body ? ' for this body' : ''}.</div>`;
+  document.getElementById('list').innerHTML = (view === 'up' ? prelimHtml(body) : '') + (ms.length ? ms.map(meetingHtml).join('')
+    : `<div class="empty">${none}${body ? ' for this body' : ''}.</div>`);
 }
 function toggleMore(i) { CURRENT[i]._open = !CURRENT[i]._open; render(); }
 function setView(v) {
@@ -322,7 +343,7 @@ function setView(v) {
   document.getElementById('tab-year').classList.toggle('on', v === 'year');
   document.getElementById('year-select').classList.toggle('hidden', v !== 'year');
   document.getElementById('item-search').classList.toggle('hidden', v !== 'year');
-  if (v !== 'year' && DATA) setBodies(DATA.meetings);
+  if (v !== 'year' && DATA) setBodies(DATA.meetings.concat((DATA.preliminary || []).map(p => ({ body: p.body }))));
   if (v === 'year') { if (YEAR_DATA) setBodies(YEAR_DATA); else { loadYear(); return; } }
   render();
 }
@@ -376,7 +397,7 @@ async function load() {
     const r = await fetch('agenda.json', { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     DATA = await r.json();
-    setBodies(DATA.meetings);
+    setBodies(DATA.meetings.concat((DATA.preliminary || []).map(p => ({ body: p.body }))));
     document.getElementById('foot').textContent = `Meetings from ${fmtDate(DATA.from)} to ${fmtDate(DATA.to)}. Read from Legistar ${fmtUtc(DATA.generated_utc)}; refreshed with the daily data update.`;
     render();
   } catch (e) {

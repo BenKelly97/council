@@ -68,6 +68,8 @@ AGENDA_ARCHIVE_START_YEAR = 2018           # first year kept in agenda_YYYY.json
 AGENDA_INDEX_FILE = "agenda_index.json"    # years and counts, for agenda.html
 AGENDA_PENDING_DAYS = 365                  # past meetings without actions re-read this far back
 AGENDA_FORMAT = 2                          # year files below this are re-read from Legistar
+PRELIM_SINCE = "2026-01-01"                # first day of the current Council term (2026-2027);
+                                           # referrals before it are not listed as pending
 
 # Cutoff: pull items introduced in the last N days
 LOOKBACK_DAYS = 14
@@ -1548,6 +1550,64 @@ def title_items(meetings, by_id, geo_by_address, vote_lookup):
 def agenda_year_file(year):
     return f"agenda_{year}.json"
 
+# ─── PRELIMINARY AGENDAS (agenda.json "preliminary") ──────────────────────────
+# Items Council referred to a committee that have not appeared on any later
+# meeting. A referral is a Council meeting line whose action starts "Referred to"
+# or "Returned to"; the committee is matched to a Legistar body name by its words
+# (Legistar's action text says "Committee" and "City Service"; body names may not).
+# An item drops off once it is on any later meeting's agenda (the posted agenda
+# takes precedence) or once its Legistar status is final.
+
+COUNCIL_BODY = "Cincinnati City Council"
+FINAL_STATUSES = {
+    "adopt", "adopted", "pass", "passed", "pass emergency", "passed emergency",
+    "confirm", "confirmed", "file", "filed", "filed/sunset", "sunset",
+    "approve & file", "approved & filed", "disapprove & file", "disapproved & filed",
+    "failed", "failed of adoption", "indefinitely postpone", "indefinitely postponed",
+}
+
+def body_key(name):
+    t = re.sub(r"(?i)^\s*(referred|returned) to\s+", "", name or "")
+    t = re.sub(r"(?i)\b(committee|services?)\b", "", t)
+    return re.sub(r"[^a-z]", "", t.lower())
+
+def preliminary_agendas(meetings, by_id):
+    """[{body, items}] for committees, from Council referrals since PRELIM_SINCE.
+    meetings: every meeting (all years), items already titled by title_items()."""
+    meetings = sorted(meetings, key=lambda m: (m["date"], clock_minutes(m["time"])))
+    bodies = {body_key(m["body"]): m["body"] for m in meetings if m["body"] != COUNCIL_BODY}
+    last_seen = {}                       # matter id -> date of the last meeting listing it
+    for m in meetings:
+        if re.search("cancel", m.get("comment", ""), re.I):
+            continue
+        for it in m["items"]:
+            last_seen[it["id"]] = m["date"]
+    out = {}
+    unmatched = set()
+    for m in meetings:
+        if m["body"] != COUNCIL_BODY or m["date"] < PRELIM_SINCE:
+            continue
+        for it in m["items"]:
+            act = it.get("action") or ""
+            if not re.match(r"(?i)\s*(referred|returned) to\s", act):
+                continue
+            body = bodies.get(body_key(act))
+            if not body:
+                unmatched.add(act.strip())
+                continue
+            if last_seen.get(it["id"], "") > m["date"]:
+                continue                 # on a later meeting's agenda
+            row = by_id.get(it["id"]) or {}
+            if (row.get("status") or "").strip().lower() in FINAL_STATUSES:
+                continue
+            entry = {k: it[k] for k in ("id", "f", "mt", "t", "sm", "on_site", "g", "url") if k in it}
+            entry["referred"] = m["date"]
+            out.setdefault(body, {})[it["id"]] = entry   # the latest referral wins
+    if unmatched:
+        print("Preliminary agendas: referral actions with no matching committee: " + "; ".join(sorted(unmatched)))
+    return [{"body": b, "items": sorted(out[b].values(), key=lambda e: (e["referred"], e.get("f", "")))}
+            for b in sorted(out)]
+
 def write_agenda(rows, vote_lookup=None, geo_by_address=None):
     from zoneinfo import ZoneInfo
     vote_lookup = vote_lookup or {}
@@ -1616,9 +1676,13 @@ def write_agenda(rows, vote_lookup=None, geo_by_address=None):
     d_end = (today + timedelta(days=AGENDA_AHEAD_DAYS)).isoformat()
     window = [dict(m, upcoming=m["date"] >= today.isoformat())
               for y in sorted(years) for m in years[y] if d_start <= m["date"] <= d_end]
+    prelim = preliminary_agendas([m for y in years for m in years[y]], by_id)
     with open(AGENDA_FILE, "w", encoding="utf-8") as f:
-        json.dump({"generated_utc": gen, "from": d_start, "to": d_end, "meetings": window},
+        json.dump({"generated_utc": gen, "from": d_start, "to": d_end, "meetings": window,
+                   "preliminary_since": PRELIM_SINCE, "preliminary": prelim},
                   f, separators=(",", ":"))
+    print(f"Preliminary agendas: {sum(len(p['items']) for p in prelim)} referred item(s) not yet on an agenda, "
+          f"{len(prelim)} committee(s).")
     print(f"{AGENDA_FILE}: {len(window)} meetings; year files: "
           + ", ".join(f"{i['year']} ({i['meetings']})" for i in index))
 
