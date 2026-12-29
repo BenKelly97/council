@@ -2,6 +2,16 @@
 
 Notable changes to the Cincinnati City Council transparency site, most recent first. Each entry names the files touched and the live GitHub commit.
 
+## 2026-12-29 — Meetings page: preliminary committee agendas
+
+The Upcoming tab of `agenda.html` now lists, above the posted agendas, each committee's items that Council referred to it and that are not yet on any posted agenda. This is built by the site from Council's referrals in Legistar and is labeled as not an official agenda.
+
+Rule (`preliminary_agendas()` in `update_pipeline.py`): a Council meeting line since PRELIM_SINCE (2026-01-01, start of the current term) whose action begins "Referred to" or "Returned to"; the committee is matched to a Legistar body by name. The item is left out once it appears on any later meeting (the posted agenda takes precedence) or its Legistar status is final (passed, adopted, filed, failed, postponed, confirmed and the like). `agenda.json` gains `preliminary` (list of {body, items}; each item has the usual agenda item fields plus `referred`, the date of the referral) and `preliminary_since`. The body filter applies to the preliminary lists.
+
+Checked before the commit: on the 2026 meeting data the rule gives 9 items (Budget 7, Climate 1, Youth & Human Services 1); each was checked against its Legistar history (the referral is its last action). Page tested on desktop and phone width with no script errors. Deployed files match the tested files ([71fe230](https://github.com/BenKelly97/council/commit/71fe230c42); started from 245e2d6; SHA-256 c95fefb5…, 30df63d1…). The status-only "Pending" filter tried the same day was not deployed: Legistar's status field lags its history (filed and passed items still showed Agenda Ready or Second Reading).
+
+Files: `update_pipeline.py`, `agenda.html`, `agenda.json` (new fields).
+
 ## 2026-12-21 — Legistar API: approved User-Agent; data updates running again
 
 From 2026-12-07 every data update failed: the Legistar Web API answered the first request with 403 Forbidden (the 2026-12-06 run got 500 Internal Server Error). The block applied to any request not made from a web browser, from GitHub Actions and from a home connection alike. Granicus support (Juan Rojas, 2026-12-21) said API clients must now send the User-Agent `GovMeetingsLegistarAPI`.
