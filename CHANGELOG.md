@@ -2,6 +2,12 @@
 
 Notable changes to the Cincinnati City Council transparency site, most recent first. Each entry names the files touched and the live GitHub commit.
 
+## 2027-01-01 — Blog link in the top bar
+
+Added a "Blog" link (to /blog/) after "About" in the top bar of every public council page: All Legislation, Meetings, Roll Call Votes, Member Records, Legislative Agents and About. Member Records has no nav bar, so the link sits beside "← All Legislation". On Roll Call Votes the top nav is hidden on phone widths, as before.
+
+Files: `index.html`, `agenda.html`, `alternative.html`, `members.html`, `agents.html`, `about.html`, `CHANGELOG.md`.
+
 ## 2026-12-29 — Preliminary agendas: last 30 days only
 
 Preliminary committee agendas now list only items Council referred in the last 30 days (`PRELIM_DAYS = 30`), replacing the fixed start of 2026-01-01. Older referrals that never reached a posted agenda no longer appear. On today's data this removes 202600993 and 202601367 (Budget, referred March 4 and April 15) and 202602970 (Youth & Human Services, referred November 12); 6 items remain. `agenda.json` field `preliminary_since` is now the rolling start date.
